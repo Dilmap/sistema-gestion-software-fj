@@ -1,5 +1,6 @@
 from exceptions.excepciones_personalizadas import SoftwareFJError
 from models.cliente import Cliente
+from models.gestor_sistema import GestorSoftwareFJ
 from models.reserva import Reserva
 from models.servicio_asesoria import ServicioAsesoria
 from models.servicio_equipos import ServicioEquipos
@@ -94,6 +95,56 @@ def sim_11_cancelar_reserva_procesada():
     return reserva.estado
 
 
+# ---------- Escenarios del gestor con listas internas (aporte de Jean Carlos) ----------
+
+GESTOR = GestorSoftwareFJ()  # Instancia única del gestor compartida por los escenarios 12 a 17
+
+
+def _preparar_gestor():
+    """Carga una sola vez los clientes y servicios base del gestor."""
+    if GESTOR.resumen().startswith("0 clientes"):  # Solo si el gestor está vacío
+        GESTOR.registrar_cliente("10203040", "Jean Carlos Redondo", "jean@correo.com")  # Cliente base
+        GESTOR.registrar_servicio(ServicioSalas("SG1", "Sala de Juntas", 30000))  # Sala base
+        GESTOR.registrar_servicio(ServicioAsesoria("AG1", "Asesoría TI", 80000, nivel="avanzado"))  # Asesoría base
+
+
+def sim_12_reserva_desde_gestor():
+    _preparar_gestor()  # Asegura que existan cliente y servicios
+    GESTOR.crear_reserva("10203040", "AG1", 2, "G-012")  # Crea la reserva en la lista interna
+    costo = GESTOR.procesar_reserva("G-012")  # Confirma y procesa la reserva
+    return f"costo {costo}; {GESTOR.resumen()}"  # Muestra el costo y el estado del gestor
+
+
+def sim_13_cliente_duplicado():
+    _preparar_gestor()  # Asegura que exista el cliente base
+    return GESTOR.registrar_cliente("10203040", "Otro Nombre", "otro@correo.com")  # Documento repetido
+
+
+def sim_14_parametro_faltante():
+    _preparar_gestor()  # Asegura que existan cliente y servicios
+    return GESTOR.crear_reserva("10203040", "SG1", None, "G-014")  # Falta la duración
+
+
+def sim_15_servicio_no_disponible():
+    _preparar_gestor()  # Asegura que existan cliente y servicios
+    GESTOR.marcar_no_disponible("SG1", "mantenimiento del videobeam")  # Saca la sala de servicio
+    try:
+        return GESTOR.crear_reserva("10203040", "SG1", 1, "G-015")  # Intenta reservar la sala
+    finally:
+        GESTOR.marcar_disponible("SG1")  # Siempre la vuelve a habilitar, haya error o no
+
+
+def sim_16_servicio_inexistente():
+    _preparar_gestor()  # Asegura que exista el cliente base
+    return GESTOR.crear_reserva("10203040", "XX9", 1, "G-016")  # El servicio XX9 no existe (encadenamiento)
+
+
+def sim_17_calculo_inconsistente():
+    _preparar_gestor()  # Asegura que exista el cliente base
+    GESTOR.registrar_servicio(ServicioSalas("SG9", "Auditorio Mayor", 9_000_000))  # Tarifa muy alta
+    return GESTOR.crear_reserva("10203040", "SG9", 8, "G-017")  # 8 horas superan el tope: CalculoInconsistenteError
+
+
 ESCENARIOS = [
     ("Cliente válido", sim_01_cliente_valido),
     ("Servicio salas válido", sim_02_servicio_salas_valido),
@@ -106,6 +157,12 @@ ESCENARIOS = [
     ("Asesoría con nivel inexistente", sim_09_asesoria_nivel_invalido),
     ("Procesar reserva sin confirmar", sim_10_procesar_sin_confirmar),
     ("Cancelar reserva procesada", sim_11_cancelar_reserva_procesada),
+("Reserva desde el gestor", sim_12_reserva_desde_gestor),
+("Cliente duplicado en el gestor", sim_13_cliente_duplicado),
+("Reserva sin duración", sim_14_parametro_faltante),
+("Sala en mantenimiento", sim_15_servicio_no_disponible),
+("Reserva de servicio inexistente", sim_16_servicio_inexistente),
+("Costo fuera de rango", sim_17_calculo_inconsistente),
 ]
 
 
